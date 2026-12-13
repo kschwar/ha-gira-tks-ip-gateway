@@ -29,6 +29,7 @@ def _load_sip():
     ha_http = types.ModuleType("homeassistant.components.http")
     ha_http.HomeAssistantView = type("HomeAssistantView", (), {})
     ha_http.KEY_HASS = "hass"
+    ha_http.KEY_AUTHENTICATED = "ha_authenticated"
     ha_core = types.ModuleType("homeassistant.core")
     ha_core.HomeAssistant = object
     ha_helpers = types.ModuleType("homeassistant.helpers")

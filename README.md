@@ -193,9 +193,13 @@ actions:
   opener, light, switching action) are encrypted and cannot be forged without the SIP password.
 - The HomeServer and SIP passwords are stored in Home Assistant's config entry
   and are never logged.
-- Video endpoints require Home Assistant authentication. Internal stream URLs
-  are signed by Home Assistant and allow new connections for five minutes.
-  Treat signed URLs in logs as sensitive until they expire.
+- Video endpoints require Home Assistant authentication. The internal stream
+  URL that Home Assistant's stream worker and go2rtc use carries a random token
+  instead; it is valid until Home Assistant restarts or the integration is
+  reloaded and is only built with Home Assistant's internal URL (or
+  127.0.0.1), never the external or cloud URL. Home Assistant's stream logs
+  hide it, but go2rtc's stream list shows the full URL, so treat it as
+  sensitive. Invalid tokens get 403 and do not count as failed logins.
 
 ## License
 

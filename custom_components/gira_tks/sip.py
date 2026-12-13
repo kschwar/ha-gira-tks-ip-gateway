@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
+import hmac
 import ipaddress
 import logging
 import re
@@ -12,7 +13,7 @@ import time
 from dataclasses import dataclass, field
 
 from aiohttp import web
-from homeassistant.components.http import KEY_HASS, HomeAssistantView
+from homeassistant.components.http import KEY_AUTHENTICATED, KEY_HASS, HomeAssistantView
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
@@ -38,6 +39,8 @@ TKS_REJECTED_BODY = "0402"
 TKS_QUERY_CLOSED_BODY = "0401"
 SIP_BIND_RETRIES = 10
 SIP_BIND_RETRY_DELAY = 0.3
+# Query parameter for the per-run stream token.  Home Assistant's stream logs redact "auth".
+STREAM_TOKEN_PARAM = "auth"
 MEDIA_BIND_RETRIES = 10
 MEDIA_BIND_RETRY_DELAY = 0.05
 REGISTER_RETRY_DELAY = 30.0
@@ -229,9 +232,25 @@ class SipPreviewDialog:
 
 def _stream_manager(request: web.Request, entry_id: str) -> SipClient:
     manager: SipClient | None = request.app[KEY_HASS].data.get(DOMAIN, {}).get(entry_id, {}).get("sip")
+    if not request.get(KEY_AUTHENTICATED) and not _valid_stream_token(request, manager):
+        # 403, not 401: Home Assistant's ban middleware counts every 401 as a failed login, and
+        # a stream worker or go2rtc still holding a URL from an earlier run must not trip it.
+        raise web.HTTPForbidden()
     if manager is None:
         raise web.HTTPNotFound()
     return manager
+
+
+def _valid_stream_token(request: web.Request, manager: SipClient | None) -> bool:
+    """Accept the per-run token that the camera hands to the stream worker and go2rtc.
+
+    Both keep the source URL for as long as the stream lives, so a short-lived signed
+    path expires under them (issue #7).
+    """
+    token = request.query.get(STREAM_TOKEN_PARAM)
+    if manager is None or not token:
+        return False
+    return hmac.compare_digest(token.encode(), manager.stream_token.encode())
 
 
 def _reject_inactive(manager: SipClient) -> None:
@@ -243,7 +262,7 @@ def _reject_inactive(manager: SipClient) -> None:
 
 class LiveTsView(HomeAssistantView):
 
-    requires_auth = True
+    requires_auth = False  # checked in _stream_manager: HA login or the per-run stream token
     name = "api:gira_tks:live_ts"
     url = "/api/gira_tks/{entry_id}/live.ts"
 
@@ -256,7 +275,7 @@ class LiveTsView(HomeAssistantView):
 
 class PreviewTsView(HomeAssistantView):
 
-    requires_auth = True
+    requires_auth = False  # checked in _stream_manager: HA login or the per-run stream token
     name = "api:gira_tks:preview_ts"
     url = "/api/gira_tks/{entry_id}/preview.ts"
 
@@ -311,6 +330,8 @@ class SipClient(asyncio.DatagramProtocol):
                  sip_port: int, media_port: int, auto_answer: bool, local_ip: str | None = None) -> None:
         self.hass, self.entry_id = hass, entry_id
         self.gateway, self.username, self.password = gateway, username, password
+        # Credential for the local MPEG-TS URLs; valid until the integration is unloaded.
+        self.stream_token = secrets.token_urlsafe(32)
         self.sip_port, self.media_port, self.auto_answer = sip_port, media_port, auto_answer
         if local_ip:
             self.local_ip = str(ipaddress.IPv4Address(local_ip))

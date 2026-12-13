@@ -199,10 +199,15 @@ actions:
   das SIP-Passwort nicht fälschbar.
 - HomeServer- und SIP-Passwort liegen im Konfigurationseintrag von Home
   Assistant und werden nie ins Log geschrieben.
-- Die Video-Endpunkte erfordern Home-Assistant-Authentifizierung. Interne
-  Stream-URLs werden von Home Assistant signiert und erlauben fünf Minuten
-  lang neue Verbindungen. Signierte URLs in Logs bis zum Ablauf vertraulich
-  behandeln.
+- Die Video-Endpunkte erfordern Home-Assistant-Authentifizierung. Die interne
+  Stream-URL für den Stream-Worker von Home Assistant und go2rtc trägt
+  stattdessen ein zufälliges Token; es gilt bis zum Neustart von Home Assistant
+  oder bis zum Neuladen der Integration und wird nur mit der internen URL von
+  Home Assistant (oder 127.0.0.1) gebildet, nie mit der externen oder
+  Cloud-URL. Die Stream-Logs von Home Assistant blenden es aus, die
+  Stream-Liste von go2rtc zeigt aber die vollständige URL; daher vertraulich
+  behandeln. Ungültige Tokens bekommen 403 und zählen nicht als
+  fehlgeschlagener Login.
 
 ## Lizenz
 
