@@ -23,8 +23,10 @@ TS_PACKET = 188
 PAT_PID = 0x0000
 PMT_PID = 0x1000
 VIDEO_PID = 0x0100
+AUDIO_PID = 0x0101
 PTS_OFFSET = 90000  # start PTS at 1 s so the PCR below never goes negative
 PCR_LEAD = 9000  # PCR runs 100 ms ahead of the PTS of the same frame
+PCR_LEAD_AUDIO = 36000  # 400 ms with audio: its PTS trails the video by up to 150 ms
 AUD = b"\x00\x00\x00\x01\x09\xf0"
 
 
@@ -109,6 +111,12 @@ PMT_SECTION = _psi_section(0x02, 0x0001, bytes((
     0xF0, 0x00,  # program_info_length 0
     0x1B, 0xE0 | (VIDEO_PID >> 8), VIDEO_PID & 0xFF, 0xF0, 0x00,  # H.264 stream
 )))
+PMT_SECTION_AUDIO = _psi_section(0x02, 0x0001, bytes((
+    0xE0 | (VIDEO_PID >> 8), VIDEO_PID & 0xFF,  # PCR PID
+    0xF0, 0x00,  # program_info_length 0
+    0x1B, 0xE0 | (VIDEO_PID >> 8), VIDEO_PID & 0xFF, 0xF0, 0x00,  # H.264 stream
+    0x0F, 0xE0 | (AUDIO_PID >> 8), AUDIO_PID & 0xFF, 0xF0, 0x00,  # AAC (ADTS) stream
+)))
 
 
 def _pts_bytes(pts: int) -> bytes:
@@ -131,13 +139,15 @@ def _pcr_bytes(pcr_base: int) -> bytes:
 
 
 class MpegTsMuxer:
-    """Minimal single-program MPEG-TS muxer for one H.264 elementary stream."""
+    """Minimal single-program MPEG-TS muxer for H.264 and an optional AAC track."""
 
     def __init__(self) -> None:
         self._cc: dict[int, int] = {}
+        self.audio = False
 
     def reset(self) -> None:
         self._cc.clear()
+        self.audio = False
 
     def _next_cc(self, pid: int) -> int:
         cc = self._cc.get(pid, -1) + 1 & 0x0F
@@ -150,22 +160,32 @@ class MpegTsMuxer:
         return header + payload + b"\xff" * (TS_PACKET - 4 - len(payload))
 
     def tables(self) -> bytes:
-        return self._psi_packet(PAT_PID, PAT_SECTION) + self._psi_packet(PMT_PID, PMT_SECTION)
+        return self._psi_packet(PAT_PID, PAT_SECTION) + self._psi_packet(
+            PMT_PID, PMT_SECTION_AUDIO if self.audio else PMT_SECTION)
 
     def mux(self, access_unit: bytes, pts_seconds: float, keyframe: bool) -> bytes:
         """Return TS packets for one Annex-B access unit (tables before keyframes)."""
         pts = PTS_OFFSET + round(pts_seconds * 90000)
         es = access_unit if access_unit.startswith(AUD) else AUD + access_unit
         pes = b"\x00\x00\x01\xe0\x00\x00\x80\x80\x05" + _pts_bytes(pts) + es
-        out = bytearray(self.tables() if keyframe else b"")
+        lead = PCR_LEAD_AUDIO if self.audio else PCR_LEAD
+        # PCR, random access
+        af_body = bytes((0x10 | (0x40 if keyframe else 0),)) + _pcr_bytes(pts - lead)
+        return (self.tables() if keyframe else b"") + self._packetize(VIDEO_PID, pes, af_body)
+
+    def mux_audio(self, adts_frame: bytes, pts_seconds: float) -> bytes:
+        """Return TS packets for one ADTS frame."""
+        pts = PTS_OFFSET + round(pts_seconds * 90000)
+        length = (8 + len(adts_frame)).to_bytes(2, "big")
+        pes = b"\x00\x00\x01\xc0" + length + b"\x80\x80\x05" + _pts_bytes(pts) + adts_frame
+        return self._packetize(AUDIO_PID, pes, b"")
+
+    def _packetize(self, pid: int, pes: bytes, first_af_body: bytes) -> bytes:
+        out = bytearray()
         pos = 0
         first = True
         while pos < len(pes):
-            flags = 0
-            af_body = b""
-            if first:
-                flags = 0x10 | (0x40 if keyframe else 0)  # PCR, random access
-                af_body = bytes((flags,)) + _pcr_bytes(pts - PCR_LEAD)
+            af_body = first_af_body if first else b""
             room = TS_PACKET - 4 - (1 + len(af_body) if af_body else 0)
             chunk = pes[pos:pos + room]
             stuffing = room - len(chunk)
@@ -177,8 +197,8 @@ class MpegTsMuxer:
                 else:
                     af_body = b"\x00" + b"\xff" * (stuffing - 2)
             has_af = af_body is None or bool(af_body)
-            header = bytes((0x47, (0x40 if first else 0x00) | (VIDEO_PID >> 8), VIDEO_PID & 0xFF,
-                            (0x30 if has_af else 0x10) | self._next_cc(VIDEO_PID)))
+            header = bytes((0x47, (0x40 if first else 0x00) | (pid >> 8), pid & 0xFF,
+                            (0x30 if has_af else 0x10) | self._next_cc(pid)))
             if af_body is None:
                 adaptation = b"\x00"
             elif af_body:

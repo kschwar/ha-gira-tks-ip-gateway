@@ -26,7 +26,7 @@
     "step": {
       "init": {
         "title": "SIP and live video",
-        "description": "SIP needs a dedicated participant, created in the Gira TKS assistant under Set up TKS-Communicator. Enter that participant's SIP user name and password here; these are separate from the HomeServer connection data. A dedicated participant avoids displacing an existing SIP registration. Audio-only calls are reported as ringing but cannot be answered in Home Assistant (audio is not supported). The local IP must be reachable by the gateway; leave it empty for automatic selection. A SIP camera preview can be started independently of a door call.",
+        "description": "SIP needs a dedicated participant, created in the Gira TKS assistant under Set up TKS-Communicator. Enter that participant's SIP user name and password here; these are separate from the HomeServer connection data. A dedicated participant avoids displacing an existing SIP registration. Audio-only calls are reported as ringing but cannot be answered in Home Assistant. The local IP must be reachable by the gateway; leave it empty for automatic selection. A SIP camera preview can be started independently of a door call.",
         "data": {
           "sip_enabled": "Enable SIP participant",
           "sip_username": "SIP user name",
@@ -35,6 +35,8 @@
           "sip_port": "Local SIP port",
           "media_port": "Local H.264 RTP port",
           "auto_answer": "Answer calls automatically",
+          "audio_enabled": "Receive door station audio during a door call (AAC in the camera stream; without the talk option the door station only gets silence)",
+          "talk_enabled": "Talk to the door station during an answered call (needs the audio option; microphone via WebRTC, go2rtc on this host)",
           "tks_door_opener_enabled": "Show switching buttons: door opener, light, switching action of function key 1 (encrypted SIP channel; the SIP account must be allowed to switch by the gateway)"
         }
       }
@@ -42,7 +44,9 @@
     "error": {
       "sip_credentials_required": "SIP requires a user name and password.",
       "invalid_local_ip": "Please enter a valid IPv4 address of this Home Assistant system.",
-      "invalid_sip_username": "The SIP user name may only contain Latin-1 characters (letters, digits, umlauts)."
+      "invalid_sip_username": "The SIP user name may only contain Latin-1 characters (letters, digits, umlauts).",
+      "audio_option_required": "Talking needs the option for the door station audio.",
+      "invalid_audio_port": "Audio uses the H.264 RTP port plus 2. That port must not exceed 65535 or equal the SIP port."
     }
   },
   "entity": {
@@ -217,6 +221,9 @@
       },
       "video_rtp_packets": {
         "name": "Video RTP packets"
+      },
+      "audio_rtp_packets": {
+        "name": "Audio RTP packets"
       }
     }
   },

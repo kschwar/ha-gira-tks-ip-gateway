@@ -64,7 +64,8 @@ async def async_setup_entry(
         KeyEventSensor(hass, entry, runtime), KeyLabelSensor(hass, entry, runtime),
         DoorCallSensor(hass, entry, runtime),
         SipRegistrationSensor(hass, entry, sip), SipCallSensor(hass, entry, sip),
-        SipVideoPacketsSensor(hass, entry, sip), SipMessageSensor(hass, entry, sip),
+        SipVideoPacketsSensor(hass, entry, sip), SipAudioPacketsSensor(hass, entry, sip),
+        SipMessageSensor(hass, entry, sip),
     ]
     async_add_entities(entities)
 
@@ -240,6 +241,35 @@ class SipVideoPacketsSensor(SipSensor):
             "http_requests_while_idle": runtime.stream_inactive_requests,
             "http_queue_drops": runtime.stream_queue_drops,
             "http_bytes_sent": runtime.stream_bytes_sent,
+        }
+
+
+class SipAudioPacketsSensor(SipSensor):
+    _attr_translation_key = "audio_rtp_packets"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
+    _attr_icon = "mdi:microphone-message"
+
+    def __init__(self, hass, entry, sip):
+        super().__init__(hass, entry, sip, "sip_audio_packets")
+
+    @property
+    def native_value(self):
+        return self._sip.runtime.audio_packets if self._sip else None
+
+    @property
+    def extra_state_attributes(self):
+        if not self._sip:
+            return None
+        runtime = self._sip.runtime
+        return {
+            "offered_by_gateway": runtime.audio_offer,
+            "codec": runtime.audio_codec,
+            "packets_before_answer": runtime.audio_packets_early,
+            "packets_lost": runtime.audio_lost,
+            "peak_level": runtime.audio_peak,
+            "talk_packets": runtime.talk_packets,
+            "talk_peak_level": runtime.talk_peak,
         }
 
 

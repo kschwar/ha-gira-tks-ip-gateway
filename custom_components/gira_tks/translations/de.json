@@ -26,7 +26,7 @@
     "step": {
       "init": {
         "title": "SIP und Livevideo",
-        "description": "SIP benötigt einen eigenen Teilnehmer, den du im Gira TKS-Assistenten unter TKS-Communicator einrichten anlegst. Verwende dessen SIP-Benutzername und Passwort hier; dies sind separate Zugangsdaten und nicht die HomeServer-Verbindungsdaten. Ein eigener Teilnehmer verhindert, dass eine bestehende SIP-Anmeldung verdrängt wird. Rufe ohne Video werden als Klingeln gemeldet, können in Home Assistant aber nicht angenommen werden (Audio wird nicht unterstützt). Die lokale IP muss vom Gateway erreichbar sein; leer bedeutet automatische Auswahl. Eine SIP-Kameravorschau kann unabhängig von einem Türruf gestartet werden.",
+        "description": "SIP benötigt einen eigenen Teilnehmer, den du im Gira TKS-Assistenten unter TKS-Communicator einrichten anlegst. Verwende dessen SIP-Benutzername und Passwort hier; dies sind separate Zugangsdaten und nicht die HomeServer-Verbindungsdaten. Ein eigener Teilnehmer verhindert, dass eine bestehende SIP-Anmeldung verdrängt wird. Rufe ohne Video werden als Klingeln gemeldet, können in Home Assistant aber nicht angenommen werden. Die lokale IP muss vom Gateway erreichbar sein; leer bedeutet automatische Auswahl. Eine SIP-Kameravorschau kann unabhängig von einem Türruf gestartet werden.",
         "data": {
           "sip_enabled": "SIP-Teilnehmer aktivieren",
           "sip_username": "SIP-Benutzername",
@@ -35,6 +35,8 @@
           "sip_port": "Lokaler SIP-Port",
           "media_port": "Lokaler H.264-RTP-Port",
           "auto_answer": "Gespräch automatisch annehmen",
+          "audio_enabled": "Ton der Türstation bei einem Türruf empfangen (AAC im Kamerastream; ohne die Option zum Sprechen bekommt die Türstation nur Stille)",
+          "talk_enabled": "Mit der Türstation sprechen, solange der Ruf angenommen ist (braucht den Ton; Mikrofon über WebRTC, go2rtc auf diesem Host)",
           "tks_door_opener_enabled": "Schaltbuttons anzeigen: Türöffner, Licht, Schalthandlung der Funktionstaste 1 (verschlüsselter SIP-Kanal; das SIP-Konto muss vom Gateway zum Schalten berechtigt sein)"
         }
       }
@@ -42,7 +44,9 @@
     "error": {
       "sip_credentials_required": "Für SIP werden Benutzername und Passwort benötigt.",
       "invalid_local_ip": "Bitte eine gültige IPv4-Adresse dieses Home-Assistant-Systems eingeben.",
-      "invalid_sip_username": "Der SIP-Benutzername darf nur Latin-1-Zeichen enthalten (Buchstaben, Ziffern, Umlaute)."
+      "invalid_sip_username": "Der SIP-Benutzername darf nur Latin-1-Zeichen enthalten (Buchstaben, Ziffern, Umlaute).",
+      "audio_option_required": "Sprechen braucht die Option für den Ton der Türstation.",
+      "invalid_audio_port": "Der Ton nutzt den H.264-RTP-Port plus 2. Dieser Port darf nicht über 65535 liegen und nicht der SIP-Port sein."
     }
   },
   "entity": {
@@ -217,6 +221,9 @@
       },
       "video_rtp_packets": {
         "name": "Video RTP-Pakete"
+      },
+      "audio_rtp_packets": {
+        "name": "Audio-RTP-Pakete"
       }
     }
   },

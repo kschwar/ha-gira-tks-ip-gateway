@@ -51,6 +51,6 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install test dependencies
-        run: python -m pip install pytest cryptography aiohttp
+        run: python -m pip install pytest cryptography aiohttp av numpy
       - name: Run offline tests
         run: python -m pytest -q tests

@@ -16,12 +16,15 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
+    AUDIO_PORT_OFFSET,
     CONF_GATEWAY_HOST,
     CONF_LISTEN_PORT,
     CONF_LOCAL_IP,
     CONF_PASSWORD,
+    CONF_AUDIO,
     CONF_AUTO_ANSWER,
     CONF_MEDIA_PORT,
+    CONF_TALK,
     CONF_SIP_ENABLED,
     CONF_SIP_PASSWORD,
     CONF_SIP_PORT,
@@ -46,6 +49,14 @@ def _latin1(value: str) -> bool:
     except UnicodeEncodeError:
         return False
     return True
+
+
+def _audio_error(options: dict[str, Any]) -> str | None:
+    """Return the error key for audio options that cannot work together."""
+    if not options.get(CONF_AUDIO):
+        return "audio_option_required" if options.get(CONF_TALK) else None
+    audio_port = int(options[CONF_MEDIA_PORT]) + AUDIO_PORT_OFFSET
+    return "invalid_audio_port" if audio_port > 65535 or audio_port == int(options[CONF_SIP_PORT]) else None
 
 
 class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -155,6 +166,8 @@ class GiraTksOptionsFlow(config_entries.OptionsFlow):
             if (not errors and user_input[CONF_SIP_ENABLED]
                     and not _latin1(str(user_input.get(CONF_SIP_USERNAME, "")))):
                 errors["base"] = "invalid_sip_username"
+            if not errors and (audio_error := _audio_error(user_input)):
+                errors["base"] = audio_error
             if not errors and user_input[CONF_SIP_ENABLED] and not (
                 user_input.get(CONF_SIP_USERNAME) and
                 (user_input.get(CONF_SIP_PASSWORD) or self.config_entry.options.get(CONF_SIP_PASSWORD))
@@ -179,6 +192,8 @@ class GiraTksOptionsFlow(config_entries.OptionsFlow):
             vol.Required(CONF_MEDIA_PORT, default=current.get(CONF_MEDIA_PORT, DEFAULT_MEDIA_PORT)):
                 vol.All(int, vol.Range(min=1024, max=65534)),
             vol.Required(CONF_AUTO_ANSWER, default=current.get(CONF_AUTO_ANSWER, False)): bool,
+            vol.Required(CONF_AUDIO, default=current.get(CONF_AUDIO, False)): bool,
+            vol.Required(CONF_TALK, default=current.get(CONF_TALK, False)): bool,
             vol.Required(CONF_SIP_SWITCHING, default=current.get(CONF_SIP_SWITCHING, False)): bool,
         })
         return self.async_show_form(step_id="init", data_schema=schema, errors=errors)

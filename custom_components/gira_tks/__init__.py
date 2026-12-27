@@ -12,6 +12,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_AUDIO,
     CONF_AUTO_ANSWER,
     CONF_GATEWAY_HOST,
     CONF_LISTEN_PORT,
@@ -23,6 +24,7 @@ from .const import (
     CONF_SIP_PORT,
     CONF_SIP_USERNAME,
     CONF_SIP_SWITCHING,
+    CONF_TALK,
     CONF_USERNAME,
     DEFAULT_MEDIA_PORT,
     DEFAULT_SIP_PORT,
@@ -153,6 +155,8 @@ async def async_setup_entry(
                         int(entry.options.get(CONF_MEDIA_PORT, DEFAULT_MEDIA_PORT)),
                         bool(entry.options.get(CONF_AUTO_ANSWER, False)),
                         str(entry.options.get(CONF_LOCAL_IP, "")).strip() or None,
+                        audio=bool(entry.options.get(CONF_AUDIO, False)),
+                        talk=bool(entry.options.get(CONF_TALK, False)),
                     )
                 except OSError as err:
                     raise ConfigEntryNotReady(f"No network route to the Gira TKS Gateway: {err}") from err

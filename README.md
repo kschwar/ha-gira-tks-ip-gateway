@@ -23,8 +23,11 @@ Not affiliated with or endorsed by Gira. Use at your own risk.
   example a switch actuator for a garage door. The button only reports success
   when the gateway acknowledges the command.
 
-Audio and two-way talk are not supported. Calls without video are reported as
-ringing but cannot be answered in Home Assistant.
+- **Audio and two-way talk** (optional, off by default): hear the door station
+  in the camera stream and talk back during an answered call.
+
+Calls without video are reported as ringing but cannot be answered in Home
+Assistant.
 
 The integration is available in English and German; Home Assistant shows names
 and states in the configured language.
@@ -89,6 +92,8 @@ Open the integration's **Configure** dialog:
 | Local IP address | Address announced to the gateway. Leave empty for automatic detection. |
 | Local SIP port / H.264 RTP port | Local UDP ports, default 5062 and 8282. The gateway must be able to reach them. |
 | Answer calls automatically | Answer video calls automatically (off by default). |
+| Door station audio | Receive the door station's audio during a door call and add it to the camera stream (off by default). |
+| Talk to the door station | Send speech to the door station during an answered call; needs the audio option and go2rtc on the same host (off by default). |
 | Show switching buttons | Adds the **Door opener**, **Light** and **Switching action** buttons (off by default). |
 
 Notes:
@@ -107,6 +112,21 @@ Notes:
   enough). Without that assignment the gateway rejects the command. Which
   devices react, for example one or more switch actuators, is set in the
   Assistant. Further function keys are not supported yet.
+- **Audio** starts when Home Assistant answers the call; while the door station
+  is ringing there is none. The camera preview is always silent. Without the
+  talk option, the door station only gets silence; no microphone audio leaves
+  Home Assistant.
+- **Side effect of answering:** as with any other participant, answering in Home
+  Assistant may end the call at the indoor stations. This has not been tested.
+- **Talking** needs a player that sends the microphone over WebRTC (go2rtc, part
+  of Home Assistant). Browsers only release the microphone on pages opened over
+  HTTPS. Speech is forwarded while the call is answered and discarded
+  otherwise; one viewer can talk at a time. The talk button in Home Assistant's
+  camera view is a Labs feature (Home Assistant 2026.11 or newer) and has to be
+  enabled there.
+- **go2rtc on another host or in its own container network** cannot reach the
+  local RTSP server, so the door camera would have no WebRTC picture. Leave the
+  talk option off in that case.
 - Saving the options reloads the integration.
 
 ## Entities
@@ -123,6 +143,7 @@ shown in each entity's settings.
 | Last key event, Last door call | sensor | Timestamps, details as attributes. |
 | TKS call | sensor | State of the SIP call. |
 | TCP listener, SIP registration, Last record, Last SIP message | sensor | Diagnostics. |
+| Audio RTP packets | sensor | Audio diagnostics for listening and talking; disabled by default. |
 | Video RTP packets | sensor | Video diagnostics; disabled by default, enable it in the entity settings when needed. |
 | Door station | camera | Video of the current call. |
 | Door station (camera preview) | camera | On-demand camera preview. |
@@ -173,16 +194,18 @@ actions:
 | Gateway → Home Assistant | TCP 50050 | Door calls and key events |
 | Home Assistant ↔ Gateway | UDP 5060 (gateway) / 5062 (HA) | SIP |
 | Gateway → Home Assistant | UDP 8282 | H.264 video (RTP) |
+| Home Assistant ↔ Gateway | UDP 8284 (video port + 2) | Audio (RTP), only with the audio option |
 | Home Assistant ↔ Gateway | UDP 31337 | Gateway search (broadcast, only during discovery and setup) |
 
 ## Limits
 
-- No audio, no two-way talk.
+- Audio has telephone quality (G.711, 8 kHz). PyAV and numpy are required, which
+  come with Home Assistant's stream integration; without them there is only video.
 - The gateway limits how long the camera may run; after that it shows a
   temporary block (`0x03`) for a while.
 - The camera preview only starts on an explicit button press, not when the
   camera entity is opened.
-- Video is passed through to Home Assistant's stream integration and is not
+- Video and audio are passed through to Home Assistant's stream integration and are not
   recorded by this integration.
 
 ## Security
@@ -200,6 +223,10 @@ actions:
   127.0.0.1), never the external or cloud URL. Home Assistant's stream logs
   hide it, but go2rtc's stream list shows the full URL, so treat it as
   sensitive. Invalid tokens get 403 and do not count as failed logins.
+- With the talk option, go2rtc reads the door camera through a small RTSP server.
+  It listens on 127.0.0.1 only, requires its own token and serves nothing
+  unless a call or the preview is running. go2rtc and Home Assistant mask
+  this token in their logs (checked with Home Assistant 2026.12.3).
 
 ## License
 

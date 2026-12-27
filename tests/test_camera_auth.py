@@ -64,7 +64,7 @@ TOKEN = "synthetic-run-token"
 
 def _entity(camera, name, hass=None, **sip_attrs):
     entry = types.SimpleNamespace(entry_id="entry", title="Gateway")
-    sip_client = mock.Mock(stream_token=TOKEN, **sip_attrs)
+    sip_client = mock.Mock(**{"stream_token": TOKEN, "rtsp": None, **sip_attrs})
     return getattr(camera, name)(hass or mock.Mock(), entry, sip_client)
 
 
@@ -80,6 +80,43 @@ def test_camera_source_carries_run_token_and_stays_stable(camera, name, filename
     # reconnect, so it must not carry anything that expires (issue #7).
     assert "authSig" not in first
     assert asyncio.run(entity.stream_source()) == first
+
+
+def test_talk_uses_rtsp_for_webrtc_but_not_for_the_stream_worker(camera, monkeypatch):
+    seen = []
+
+    async def create_stream(self):
+        seen.append(await self.stream_source())
+
+    monkeypatch.setattr(camera.Camera, "async_create_stream", create_stream, raising=False)
+    rtsp = types.SimpleNamespace(url="rtsp://gira:key@127.0.0.1:5000/door")
+    door = _entity(camera, "GiraTksCamera", rtsp=rtsp)
+    assert asyncio.run(door.stream_source()) == "rtsp://gira:key@127.0.0.1:5000/door#keyframe=play"
+    asyncio.run(door.async_create_stream())
+    assert seen == [f"http://ha.example:8123/api/gira_tks/entry/live.ts?auth={TOKEN}"]
+    # The preview has no call to talk in.
+    preview = _entity(camera, "SipPreviewCamera", rtsp=rtsp)
+    assert asyncio.run(preview.stream_source()).startswith("http://")
+
+
+def test_talk_button_only_with_the_talk_option(camera, monkeypatch):
+    monkeypatch.setattr(camera, "CameraEntityCapabilities", dict)
+    rtsp = types.SimpleNamespace(url="rtsp://gira:key@127.0.0.1:5000/door")
+    door = _entity(camera, "GiraTksCamera", rtsp=rtsp)
+    assert door.camera_entity_capabilities == {"two_way_audio": True}
+    rtsp.url = ""  # the endpoint could not be started
+    assert door.camera_entity_capabilities == {"two_way_audio": False}
+    assert asyncio.run(door.stream_source()).startswith("http://")
+    assert _entity(camera, "GiraTksCamera").camera_entity_capabilities == {"two_way_audio": False}
+    assert not hasattr(_entity(camera, "SipPreviewCamera", rtsp=rtsp), "camera_entity_capabilities")
+
+
+def test_talk_works_without_the_capability_class(camera):
+    assert camera.CameraEntityCapabilities is None  # Home Assistant before 2026.11
+    rtsp = types.SimpleNamespace(url="rtsp://gira:key@127.0.0.1:5000/door")
+    door = _entity(camera, "GiraTksCamera", rtsp=rtsp)
+    assert door.camera_entity_capabilities is None
+    assert asyncio.run(door.stream_source()).startswith("rtsp://")
 
 
 @pytest.mark.parametrize("ssl,port,expected", [
